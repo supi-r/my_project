@@ -1,0 +1,49 @@
+pipeline {
+  agent any
+
+  environment {
+    IMAGE_NAME = "yourdockerhub/webapp"
+  }
+
+  stages {
+
+    stage('Checkout') {
+      steps {
+        git 'https://github.com/supi-r/my_project.git'
+      }
+    }
+
+    stage('Build Docker Image') {
+      steps {
+        sh 'docker build -t $IMAGE_NAME:$BUILD_NUMBER .'
+      }
+    }
+
+    stage('Push Image') {
+      steps {
+        sh '''
+        docker tag $IMAGE_NAME:$BUILD_NUMBER $IMAGE_NAME:latest
+        docker push $IMAGE_NAME:$BUILD_NUMBER
+        docker push $IMAGE_NAME:latest
+        '''
+      }
+    }
+
+    stage('Deploy to Kubernetes') {
+      steps {
+        sh '''
+        kubectl set image deployment/web-deployment \
+        web=$IMAGE_NAME:$BUILD_NUMBER
+        kubectl rollout status deployment/web-deployment
+        '''
+      }
+    }
+  }
+
+  post {
+    failure {
+      sh 'kubectl rollout undo deployment/web-deployment'
+    }
+  }
+}
+
